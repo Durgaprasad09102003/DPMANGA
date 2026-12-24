@@ -5,6 +5,7 @@ const eslintConfig = defineConfig([
   ...nextVitals,
   // Override default ignores of eslint-config-next.
   globalIgnores([
+    "public/pdfjs/wasm/**",
     // Default ignores of eslint-config-next:
     ".next/**",
     "out/**",

@@ -1,218 +1,92 @@
-import { connectDB } from "@/lib/mongodb";
-import Story from "@/models/Story";
-import Volume from "@/models/Volume";
+import { isAdmin, unauthorized } from "@/server/auth/session";
+import { connectDB } from "@/server/db/mongodb";
+import Story from "@/server/db/models/Story";
+import Volume from "@/server/db/models/Volume";
+import Page from "@/server/db/models/Page";
+import { catalog, nextStoryId } from "@/server/catalog/queries";
+import { storyFields } from "@/server/catalog/storyFields.mjs";
+import { deleteVolumeFiles } from "@/server/storage/media";
 
-// ==============================
-// CREATE STORY
-// ==============================
-export async function POST(req) {
-  try {
-    await connectDB();
-
-    const body = await req.json();
-
-    // Validate required fields
-    if (!body.title || !body.author) {
-      return Response.json(
-        { error: "Title and author are required" },
-        { status: 400 }
-      );
-    }
-
-    // Get the last story to generate next ID
-    const lastStory = await Story.findOne().sort({ createdAt: -1 });
-
-    let newStoryId = "ST001";
-
-    if (lastStory && lastStory.storyId) {
-      const lastNumber = parseInt(lastStory.storyId.replace("ST", ""));
-      if (!isNaN(lastNumber)) {
-        const nextNumber = lastNumber + 1;
-        newStoryId = `ST${String(nextNumber).padStart(3, "0")}`;
-      }
-    }
-
-    // Create the story
-    const story = await Story.create({
-      storyId: newStoryId,
-      title: body.title,
-      author: body.author,
-      description: body.description || "",
-      status: body.status || "ongoing",
-    });
-
-    return Response.json({ 
-      success: true,
-      story 
-    }, { status: 201 });
-
-  } catch (error) {
-    console.error("Error creating story:", error);
-    return Response.json(
-      { error: "Failed to create story" },
-      { status: 500 }
-    );
-  }
+function fail(error, status = 400) {
+  return Response.json({ error }, { status });
 }
 
-// ==============================
-// GET STORY / STORIES / NEXT ID
-// ==============================
 export async function GET(req) {
+  const query = new URL(req.url).searchParams;
+  const storyId = query.get("storyId");
   try {
     await connectDB();
-
-    const { searchParams } = new URL(req.url);
-    const storyId = searchParams.get("storyId");
-    const next = searchParams.get("next");
-
-    // GET NEXT STORY ID
-    if (next === "true") {
-      const lastStory = await Story.findOne().sort({ createdAt: -1 });
-
-      let nextId = "ST001";
-
-      if (lastStory && lastStory.storyId) {
-        const lastNumber = parseInt(lastStory.storyId.replace("ST", ""));
-        if (!isNaN(lastNumber)) {
-          const nextNumber = lastNumber + 1;
-          nextId = `ST${String(nextNumber).padStart(3, "0")}`;
-        }
-      }
-
-      return Response.json({ nextId });
-    }
-
-    // GET SINGLE STORY
+    if (query.get("next") === "true")
+      return Response.json({ nextId: await nextStoryId() });
     if (storyId) {
-      const story = await Story.findOne({ storyId });
-
-      if (!story) {
-        return Response.json(
-          { error: "Story not found" },
-          { status: 404 }
-        );
-      }
-
-      return Response.json({ story });
+      const story = await Story.findOne({ storyId }).lean();
+      return story ? Response.json({ story }) : fail("Story not found", 404);
     }
-
-    // GET ALL STORIES
-    const stories = await Story.find().sort({ createdAt: -1 });
-
+    const stories = query.has("volumes")
+      ? await catalog()
+      : await Story.find().sort({ createdAt: -1 }).lean();
     return Response.json({ stories });
-
   } catch (error) {
-    console.error("Error fetching stories:", error);
-    return Response.json(
-      { error: "Failed to fetch stories" },
-      { status: 500 }
-    );
+    console.error("Catalog load failed", error.name);
+    return fail("Failed to fetch stories", 500);
   }
 }
 
-// ==============================
-// UPDATE STORY
-// ==============================
-export async function PUT(req) {
+async function saveStory(req) {
+  if (!(await isAdmin())) return unauthorized();
+  const editing = req.method === "PUT";
+  const input = await req.json().catch(() => null);
+  const { fields, error } = storyFields(input);
+  if (error) return fail(error);
+  if (editing && (typeof input.storyId !== "string" || !input.storyId.trim()))
+    return fail("Story ID is required");
   try {
     await connectDB();
-
-    const body = await req.json();
-
-    // Validate required fields
-    if (!body.storyId) {
-      return Response.json(
-        { error: "Story ID is required" },
-        { status: 400 }
-      );
-    }
-
-    if (!body.title || !body.author) {
-      return Response.json(
-        { error: "Title and author are required" },
-        { status: 400 }
-      );
-    }
-
-    const updated = await Story.findOneAndUpdate(
-      { storyId: body.storyId },
-      {
-        title: body.title,
-        author: body.author,
-        description: body.description || "",
-        status: body.status || "ongoing",
-      },
-      { new: true, runValidators: true }
-    );
-
-    if (!updated) {
-      return Response.json(
-        { error: "Story not found" },
-        { status: 404 }
-      );
-    }
-
-    return Response.json({ 
-      success: true,
-      story: updated 
-    });
-
-  } catch (error) {
-    console.error("Error updating story:", error);
+    const story = editing
+      ? await Story.findOneAndUpdate({ storyId: input.storyId }, fields, {
+          new: true,
+          runValidators: true,
+        })
+      : await Story.create({ ...fields, storyId: await nextStoryId() });
+    if (!story) return fail("Story not found", 404);
     return Response.json(
-      { error: "Failed to update story" },
-      { status: 500 }
+      { success: true, story },
+      { status: editing ? 200 : 201 },
     );
+  } catch (error) {
+    if (error.code === 11000)
+      return fail("Another story was just created. Please retry.", 409);
+    console.error("Story save failed", error.name);
+    return fail("Failed to save story", 500);
   }
 }
+export const POST = saveStory;
+export const PUT = saveStory;
 
-// ==============================
-// DELETE STORY (WITH CASCADE DELETE)
-// ==============================
 export async function DELETE(req) {
+  if (!(await isAdmin())) return unauthorized();
+  const storyId = new URL(req.url).searchParams.get("storyId");
+  if (!storyId) return fail("Story ID is required");
   try {
     await connectDB();
-
-    const { searchParams } = new URL(req.url);
-    const storyId = searchParams.get("storyId");
-
-    if (!storyId) {
-      return Response.json(
-        { error: "storyId is required" },
-        { status: 400 }
-      );
-    }
-
-    // First, find the story to get its ObjectId
-    const story = await Story.findOne({ storyId });
-    
-    if (!story) {
-      return Response.json(
-        { error: "Story not found" },
-        { status: 404 }
-      );
-    }
-
-    // Delete all volumes associated with this story (using ObjectId)
-    const volumeDeleteResult = await Volume.deleteMany({ storyId: story._id });
-    
-    console.log(`Deleted ${volumeDeleteResult.deletedCount} volumes for story ${storyId}`);
-
-    // Then delete the story
-    const deletedStory = await Story.findOneAndDelete({ storyId });
-
+    const story = await Story.findOne({ storyId }).select("_id");
+    if (!story) return fail("Story not found", 404);
+    // Capture file references before removing the records that own them.
+    const volumes = await Volume.find({ storyId: story._id })
+      .select("coverImage pdfUrl")
+      .lean();
+    const ids = volumes.map((v) => v._id);
+    await Page.deleteMany({ volumeId: { $in: ids } });
+    const result = await Volume.deleteMany({ _id: { $in: ids } });
+    await Story.deleteOne({ _id: story._id });
+    for (const volume of volumes) await deleteVolumeFiles(volume);
     return Response.json({
       success: true,
       message: "Story and all associated volumes deleted successfully",
-      deletedVolumes: volumeDeleteResult.deletedCount
+      deletedVolumes: result.deletedCount,
     });
-
   } catch (error) {
-    console.error("Error deleting story:", error);
-    return Response.json(
-      { error: "Failed to delete story" },
-      { status: 500 }
-    );
+    console.error("Story deletion failed", error.name);
+    return fail("Failed to delete story", 500);
   }
 }

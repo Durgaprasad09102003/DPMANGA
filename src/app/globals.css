@@ -2,6 +2,13 @@
 
 /* Custom Manga Theme Styles */
 @layer base {
+  :focus-visible {
+    outline: 3px solid currentColor;
+    outline-offset: 4px;
+  }
+  button:not(:disabled) {
+    cursor: pointer;
+  }
   body {
     scrollbar-width: thin;
     scrollbar-color: black white;
@@ -9,12 +16,6 @@
 }
 
 @layer utilities {
-  /* For the hollow/outlined text look */
-  .text-stroke-1 {
-    -webkit-text-stroke: 1px black;
-    color: transparent;
-  }
-
   /* Manga-style hard box shadow */
   .manga-shadow {
     box-shadow: 10px 10px 0px 0px rgba(0, 0, 0, 1);

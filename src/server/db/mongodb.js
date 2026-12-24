@@ -2,10 +2,6 @@ import mongoose from "mongoose";
 
 const MONGODB_URI = process.env.MONGODB_URI;
 
-if (!MONGODB_URI) {
-  throw new Error("❌ MONGODB_URI not defined in .env.local");
-}
-
 let cached = global.mongoose;
 
 if (!cached) {
@@ -13,6 +9,7 @@ if (!cached) {
 }
 
 export async function connectDB() {
+  if (!MONGODB_URI) throw new Error("Missing MONGODB_URI");
   if (cached.conn) {
     return cached.conn;
   }
@@ -23,6 +20,9 @@ export async function connectDB() {
     });
   }
 
-  cached.conn = await cached.promise;
+  cached.conn = await cached.promise.catch((error) => {
+    cached.promise = null;
+    throw error;
+  });
   return cached.conn;
 }

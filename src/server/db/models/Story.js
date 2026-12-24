@@ -1,18 +1,17 @@
 import mongoose from "mongoose";
 
 const StorySchema = new mongoose.Schema(
-  { storyId: {
+  {
+    storyId: {
       type: String,
       required: true,
       unique: true,
       uppercase: true,
       trim: true,
     },
-    title: {
-      type: String,
-      required: true,
-    },
-    author: String,
+    title: { trim: true, type: String, required: true },
+    author: { type: String, required: true, trim: true },
+    authorUrl: { type: String, trim: true, default: "" },
     description: String,
     status: {
       type: String,
@@ -20,8 +19,7 @@ const StorySchema = new mongoose.Schema(
       default: "ongoing",
     },
   },
-  { timestamps: true }
+  { timestamps: true },
 );
 
-export default mongoose.models.Story ||
-  mongoose.model("Story", StorySchema);
+export default mongoose.models.Story || mongoose.model("Story", StorySchema);

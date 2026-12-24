@@ -14,11 +14,14 @@ const VolumeSchema = new mongoose.Schema(
       uppercase: true,
       trim: true,
     },
-    
+
+    order: { type: Number, min: 1 },
     title: {
       type: String,
       required: true,
     },
+
+    description: { type: String, trim: true, default: "" },
 
     coverImage: {
       type: String, // Cloudinary URL
@@ -27,10 +30,11 @@ const VolumeSchema = new mongoose.Schema(
 
     pdfUrl: {
       type: String,
+      trim: true,
+      required: true,
     },
   },
-  { timestamps: true }
+  { timestamps: true },
 );
 
-export default mongoose.models.Volume ||
-  mongoose.model("Volume", VolumeSchema);
+export default mongoose.models.Volume || mongoose.model("Volume", VolumeSchema);

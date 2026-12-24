@@ -16,8 +16,7 @@ const PageSchema = new mongoose.Schema(
       required: true,
     },
   },
-  { timestamps: true }
+  { timestamps: true },
 );
 
-export default mongoose.models.Page ||
-  mongoose.model("Page", PageSchema);
+export default mongoose.models.Page || mongoose.model("Page", PageSchema);
