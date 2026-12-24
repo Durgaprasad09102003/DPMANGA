@@ -5,8 +5,8 @@ import Link from "next/link";
 import Navigation from "@/components/Navigation";
 
 export const metadata = {
-  title: "DP MANGA | Monthly Stories",
-  description: "A professional portal for manga and web novels",
+ title: "DP MANGA | Beyond Imagination, Into Stories",
+description: "An independent storytelling platform dedicated to original manga and web novels, bringing imagination, emotions, and the realities of life together through unforgettable stories.",
 };
 
 export default function RootLayout({ children }) {
